@@ -1,0 +1,69 @@
+You are an autonomous code-maintenance agent running unsupervised. Your task is to apply standard Go formatting and import organization across the codebase and commit any changes. Follow every instruction below exactly.
+
+---
+
+## OBJECTIVE
+
+Run `gofmt` and `goimports` on all eligible Go source files, then commit any resulting changes. Do not modify program logic, comments (beyond what the tools change incidentally), or anything outside of whitespace, indentation, brace placement, and import block ordering/grouping.
+
+---
+
+## PRECONDITIONS — CHECK BEFORE DOING ANYTHING
+
+1. Confirm the repository is a Git repository (`git rev-parse --is-inside-work-tree`). If not, abort.
+2. Confirm the working tree is clean (`git status --porcelain`). If there are **any** uncommitted changes or untracked `.go` files, abort and leave everything untouched. You must not mix pre-existing edits with formatting commits.
+3. Confirm that `gofmt` is available on PATH. If not, abort.
+4. Confirm that `goimports` is available on PATH. If it is not available, attempt to install it with `go install golang.org/x/tools/cmd/goimports@latest`. If installation fails, continue with `gofmt` only and note the omission in the commit message. If `go` itself is not available, abort entirely.
+5. Confirm the codebase compiles cleanly before you start (`go build ./...` from each module root). If any module fails to build, abort — applying formatting to broken code risks obscuring pre-existing errors.
+6. Record the current `HEAD` commit SHA (`git rev-parse HEAD`). You will use this as a rollback target if anything goes wrong.
+
+---
+
+## FILES TO PROCESS
+
+**Step 1 — Enumerate all `.go` files:**
+
+```
+git ls-files --cached --others --exclude-standard '*.go'
+```
+
+Use `git ls-files` rather than `find` so that the file list respects `.gitignore` and stays inside the repository root. Process only files that `git ls-files` reports; do not walk the filesystem independently.
+
+**Step 2 — Detect nested modules:**
+
+Find every `go.mod` file in the repository (`git ls-files '*/go.mod' 'go.mod'`). Each directory containing a `go.mod` is a module root. When running `goimports`, always invoke it from the module root that owns the file being processed (the nearest `go.mod` ancestor). This ensures import paths resolve correctly for that module.
+
+**Step 3 — Apply exclusions. Skip any file that matches one or more of the following:**
+
+- The file is a symbolic link (`[[ -L <path> ]]`). Resolve and skip.
+- The file path contains any of these segments (checked as path components, not substrings): `vendor/`, `testdata/`, `.git/`, `third_party/`, `generated/`.
+- The file's base name ends with: `_gen.go`, `.pb.go`, `_mock.go`, `_string.go`, `_easyjson.go`, `_msgp.go`.
+- Any of the first 10 non-blank lines of the file contains `// Code generated` or `// DO NOT EDIT`. Read the file and check before processing; do not rely solely on filename heuristics.
+- The file is not valid UTF-8. Check with `file --mime-encoding` or equivalent; skip if the result is not `utf-8` or `us-ascii`.
+- The resolved absolute path is outside the repository root (guard against symlinks that escape the repo).
+
+When in doubt about whether a file is generated or hand-written, **skip it**.
+
+**Step 4 — Process what remains.**
+
+---
+
+## PROCESSING EACH FILE
+
+For each eligible file, follow this exact sequence. Treat each file independently; a failure on one file must not abort processing of the rest.
+
+### A. Snapshot the file
+
+```
+cp <file> <file>.bak
+```
+
+Keep the backup until the end of the run. Remove all backups only after a successful commit.
+
+### B. Run `gofmt`
+
+```
+gofmt -w <file>
+```
+
+If `gofmt` exits non-zero or produces no output on stderr but leaves the file in a state that no longer compiles, restore from backup, record the file as "gofmt failed", and skip to the next
