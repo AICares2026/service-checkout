@@ -231,3 +231,96 @@ func TestSum(t *testing.T) {
 		})
 	}
 }
+
+// TestMust exercises Must with both a nil error (returns value) and a non-nil
+// error (panics). See also TestMust_pass and TestMust_panic for targeted cases.
+func TestMust(t *testing.T) {
+	tests := []struct {
+		name      string
+		v         *pb.Money
+		err       error
+		wantPanic bool
+		want      *pb.Money
+	}{
+		{
+			name:      "nil error returns value unchanged",
+			v:         &pb.Money{Units: 10, Nanos: 0, CurrencyCode: "USD"},
+			err:       nil,
+			wantPanic: false,
+			want:      &pb.Money{Units: 10, Nanos: 0, CurrencyCode: "USD"},
+		},
+		{
+			name:      "non-nil error causes panic",
+			v:         &pb.Money{Units: 1, Nanos: 0, CurrencyCode: "USD"},
+			err:       ErrInvalidValue,
+			wantPanic: true,
+			want:      nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantPanic {
+				defer func() {
+					if r := recover(); r == nil {
+						t.Errorf("Must(%v, %v) expected panic but did not panic", tt.v, tt.err)
+					}
+				}()
+				Must(tt.v, tt.err)
+				return
+			}
+			got := Must(tt.v, tt.err)
+			if !AreEquals(got, tt.want) {
+				t.Errorf("Must(%v, nil) = %v, want %v", tt.v, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMultiplySlow exercises MultiplySlow across several multipliers and money values.
+func TestMultiplySlow(t *testing.T) {
+	tests := []struct {
+		name string
+		m    *pb.Money
+		n    uint32
+		want *pb.Money
+	}{
+		{
+			name: "multiply by 1 returns same value",
+			m:    &pb.Money{Units: 5, Nanos: 0, CurrencyCode: "USD"},
+			n:    1,
+			want: &pb.Money{Units: 5, Nanos: 0, CurrencyCode: "USD"},
+		},
+		{
+			name: "multiply by 2",
+			m:    &pb.Money{Units: 3, Nanos: 0, CurrencyCode: "USD"},
+			n:    2,
+			want: &pb.Money{Units: 6, Nanos: 0, CurrencyCode: "USD"},
+		},
+		{
+			name: "multiply by 3 with nanos",
+			m:    &pb.Money{Units: 1, Nanos: 500000000, CurrencyCode: "EUR"},
+			n:    3,
+			want: &pb.Money{Units: 4, Nanos: 500000000, CurrencyCode: "EUR"},
+		},
+		{
+			name: "multiply zero money by large n",
+			m:    &pb.Money{Units: 0, Nanos: 0, CurrencyCode: "USD"},
+			n:    5,
+			want: &pb.Money{Units: 0, Nanos: 0, CurrencyCode: "USD"},
+		},
+		{
+			name: "multiply by 4",
+			m:    &pb.Money{Units: 2, Nanos: 250000000, CurrencyCode: "GBP"},
+			n:    4,
+			want: &pb.Money{Units: 9, Nanos: 0, CurrencyCode: "GBP"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := MultiplySlow(tt.m, tt.n)
+			if !AreEquals(got, tt.want) {
+				t.Errorf("MultiplySlow(%v, %v) = %v, want %v", tt.m, tt.n, got, tt.want)
+			}
+		})
+	}
+}
