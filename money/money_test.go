@@ -231,3 +231,96 @@ func TestSum(t *testing.T) {
 		})
 	}
 }
+
+// TestMust exercises the Must helper with both a nil-error (expect value
+// returned) and a non-nil error (expect panic).
+func TestMust(t *testing.T) {
+	tests := []struct {
+		name      string
+		in        *pb.Money
+		err       error
+		want      *pb.Money
+		wantPanic bool
+	}{
+		{
+			name:      "nil error returns value",
+			in:        mm(5, 500000000),
+			err:       nil,
+			want:      mm(5, 500000000),
+			wantPanic: false,
+		},
+		{
+			name:      "non-nil error causes panic",
+			in:        mm(1, 0),
+			err:       ErrInvalidValue,
+			want:      nil,
+			wantPanic: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantPanic {
+				defer func() {
+					if r := recover(); r == nil {
+						t.Errorf("Must(%v, %v): expected panic but did not panic", tt.in, tt.err)
+					}
+				}()
+				Must(tt.in, tt.err)
+				return
+			}
+			got := Must(tt.in, tt.err)
+			if !AreEquals(got, tt.want) {
+				t.Errorf("Must(%v, nil) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestMultiplySlow exercises the MultiplySlow repeated-addition multiplication.
+func TestMultiplySlow(t *testing.T) {
+	tests := []struct {
+		name string
+		m    *pb.Money
+		n    uint32
+		want *pb.Money
+	}{
+		{
+			name: "multiply by 1 is identity",
+			m:    mmc(3, 0, "USD"),
+			n:    1,
+			want: mmc(3, 0, "USD"),
+		},
+		{
+			name: "multiply by 2",
+			m:    mmc(3, 500000000, "USD"),
+			n:    2,
+			want: mmc(7, 0, "USD"),
+		},
+		{
+			name: "multiply by 3",
+			m:    mmc(1, 0, "USD"),
+			n:    3,
+			want: mmc(3, 0, "USD"),
+		},
+		{
+			name: "multiply zero by large n",
+			m:    mmc(0, 0, "USD"),
+			n:    100,
+			want: mmc(0, 0, "USD"),
+		},
+		{
+			name: "multiply with nanos carry",
+			m:    mmc(0, 500000000, "USD"),
+			n:    4,
+			want: mmc(2, 0, "USD"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := MultiplySlow(tt.m, tt.n)
+			if !AreEquals(got, tt.want) {
+				t.Errorf("MultiplySlow(%v, %d) = %v, want %v", tt.m, tt.n, got, tt.want)
+			}
+		})
+	}
+}
