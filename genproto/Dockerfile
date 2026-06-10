@@ -12,3 +12,5 @@ COPY ./src/checkout/go.mod go.mod
 COPY ./src/checkout/go.sum go.sum
 
 RUN go install tool
+
+USER nobody

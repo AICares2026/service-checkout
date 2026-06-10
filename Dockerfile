@@ -26,5 +26,7 @@ WORKDIR /usr/src/app/
 
 COPY --from=builder /usr/src/app/checkout ./
 
+USER nonroot
+
 EXPOSE ${CHECKOUT_PORT}
 ENTRYPOINT [ "./checkout" ]
